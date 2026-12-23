@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>چت | Pixel Verse</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="chat">
+
+<div class="chat-shell">
+    <div class="chat-header">
+        <div class="chat-title">💬 چت عمومی</div>
+        <div class="chat-user">
+            <div class="user-pill">
+                <div class="avatar-xs" id="userAvatar">?</div>
+                <span id="userName">—</span>
+            </div>
+            <button class="icon-btn" id="logoutBtn" title="خروج">🚪</button>
+        </div>
+    </div>
+
+    <div class="chat-toolbar">
+        <input id="searchInput" class="input" placeholder="🔍 جستجو در پیام‌ها...">
+        <span class="msg-count" id="msgCount">0 پیام</span>
+    </div>
+
+    <div id="messages" class="messages-area">
+        <div class="state-box">
+            <div class="spinner"></div>
+            در حال بارگذاری پیام‌ها...
+        </div>
+    </div>
+
+    <div class="chat-input-bar">
+        <input id="messageInput" class="input" maxlength="500"
+               placeholder="پیامت را بنویس...">
+        <button id="sendButton" class="send-btn" disabled>ارسال</button>
+    </div>
+</div>
+
+<script src="config.js"></script>
+<script src="auth.js"></script>
+<script src="ui.js"></script>
+<script>
+(function () {
+    const session = requireAuth();
+    if (!session) return;
+
+    const messagesEl = document.getElementById("messages");
+    const input = document.getElementById("messageInput");
+    const sendBtn = document.getElementById("sendButton");
+    const searchInput = document.getElementById("searchInput");
+    const msgCount = document.getElementById("msgCount");
+    const userNameEl = document.getElementById("userName");
+    const userAvatarEl = document.getElementById("userAvatar");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    userNameEl.textContent = session.username;
+    userAvatarEl.textContent = session.username.slice(0, 2).toUpperCase();
+
+    logoutBtn.addEventListener("click", () => {
+        if (confirm("از حساب خارج می‌شوی؟")) logout();
+    });
+
+    let allMessages = [];
+    const renderedIds = new Set();
+    let isFirstLoad = true;
+    let schemaHasSender = true;
+
+    function formatTime(iso) {
+        try {
+            const d = new Date(iso);
+            return d.toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" });
+        } catch { return ""; }
+    }
+
+    function showState(html) {
+        messagesEl.innerHTML = `<div class="state-box">${html}</div>`;
+    }
+
+    function buildMessageElement(item) {
+        const div = document.createElement("div");
+        const isOwn = item.sender && item.sender === session.username;
+        div.className = "msg " + (isOwn ? "own" : "other");
+        div.dataset.id = item.id;
+
+        if (item.sender) {
+            const senderEl = document.createElement("div");
+            senderEl.className = "msg-sender";
+            senderEl.textContent = isOwn ? "تو" : item.sender;
+            div.appendChild(senderEl);
+        }
+
+        const textEl = document.createElement("div");
+        textEl.className = "msg-text";
+        textEl.textContent = item.message;
+        div.appendChild(textEl);
+
+        const timeEl = document.createElement("div");
+        timeEl.className = "msg-time";
+        timeEl.textContent = formatTime(item.created_at);
+        div.appendChild(timeEl);
+
+        return div;
+    }
+
+    function renderMessages(list) {
+        messagesEl.innerHTML = "";
+        renderedIds.clear();
+
+        if (list.length === 0) {
+            showState("هنوز پیامی نیست. اولین نفر باش! ✨");
+            return;
+        }
+
+        list.forEach(item => {
+            messagesEl.appendChild(buildMessageElement(item));
+            renderedIds.add(item.id);
+        });
+    }
+
+    function appendNewMessages(list) {
+        list.forEach(item => {
+            if (!renderedIds.has(item.id)) {
+                messagesEl.appendChild(buildMessageElement(item));
+                renderedIds.add(item.id);
+            }
+        });
+    }
+
+    function applyFilter() {
+        const q = searchInput.value.trim().toLowerCase();
+        if (!q) {
+            renderMessages(allMessages);
+        } else {
+            const filtered = allMessages.filter(m =>
+                (m.message || "").toLowerCase().includes(q) ||
+                (m.sender || "").toLowerCase().includes(q)
+            );
+            renderMessages(filtered);
+            if (filtered.length === 0) {
+                showState("نتیجه‌ای پیدا نشد 🔍");
+            }
+        }
+        msgCount.textContent = (q ? allMessages.filter(m =>
+            (m.message || "").toLowerCase().includes(q) ||
+            (m.sender || "").toLowerCase().includes(q)
+        ).length : allMessages.length) + " پیام";
+    }
+
+    function scrollToBottom() {
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    async function loadMessages() {
+        try {
+            const selectCols = schemaHasSender
+                ? "id,message,sender,created_at"
+                : "id,message,created_at";
+            const res = await fetch(
+                APP_CONFIG.supabaseUrl +
+                "/rest/v1/messages?select=" + selectCols +
+                "&order=created_at.asc&limit=500",
+                { headers: SUPABASE_HEADERS }
+            );
+
+            if (!res.ok) {
+                const err = await res.text();
+                if (schemaHasSender && /sender/i.test(err)) {
+                    schemaHasSender = false;
+                    return loadMessages();
+                }
+                throw new Error(err);
+            }
+
+            const data = await res.json();
+            allMessages = data;
+
+            if (isFirstLoad) {
+                renderMessages(data);
+                scrollToBottom();
+                isFirstLoad = false;
+            } else {
+                const newOnes = data.filter(m => !renderedIds.has(m.id));
+                if (newOnes.length > 0) {
+                    const wasAtBottom =
+                        messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+                    appendNewMessages(newOnes);
+                    if (wasAtBottom) scrollToBottom();
+                }
+            }
+
+            if (!searchInput.value.trim()) {
+                msgCount.textContent = data.length + " پیام";
+            }
+        } catch (err) {
+            console.error("Load error:", err);
+            if (isFirstLoad) {
+                showState("خطا در بارگذاری پیام‌ها. اتصال اینترنت را بررسی کن.");
+            }
+        }
+    }
+
+    async function sendMessage() {
+        const text = input.value.trim();
+        if (!text) return;
+
+        sendBtn.disabled = true;
+
+        try {
+            const body = { message: text };
+            if (schemaHasSender) body.sender = session.username;
+
+            let res = await fetch(APP_CONFIG.supabaseUrl + "/rest/v1/messages", {
+                method: "POST",
+                headers: { ...SUPABASE_JSON_HEADERS, "Prefer": "return=minimal" },
+                body: JSON.stringify(body)
+            });
+
+            if (!res.ok && schemaHasSender) {
+                const err = await res.text();
+                if (/sender/i.test(err)) {
+                    schemaHasSender = false;
+                    res = await fetch(APP_CONFIG.supabaseUrl + "/rest/v1/messages", {
+                        method: "POST",
+                        headers: { ...SUPABASE_JSON_HEADERS, "Prefer": "return=minimal" },
+                        body: JSON.stringify({ message: text })
+                    });
+                }
+            }
+
+            if (!res.ok) {
+                throw new Error(await res.text());
+            }
+
+            input.value = "";
+            await loadMessages();
+            scrollToBottom();
+        } catch (err) {
+            console.error("Send error:", err);
+            alert("پیام ارسال نشد. دوباره امتحان کن.");
+        } finally {
+            sendBtn.disabled = false;
+            input.focus();
+        }
+    }
+
+    input.addEventListener("input", () => {
+        sendBtn.disabled = input.value.trim().length === 0;
+    });
+
+    input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    sendBtn.addEventListener("click", sendMessage);
+
+    let searchTimeout;
+    searchInput.addEventListener("input", () => {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(applyFilter, 200);
+    });
+
+    // Polling با توقف در تب غیرفعال
+    let pollTimer = null;
+    function startPolling() {
+        if (pollTimer) return;
+        pollTimer = setInterval(loadMessages, 2000);
+    }
+    function stopPolling() {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stopPolling();
+        else { loadMessages(); startPolling(); }
+    });
+
+    loadMessages().then(() => {
+        sendBtn.disabled = false;
+        startPolling();
+    });
+})();
+</script>
+</body>
+</html>

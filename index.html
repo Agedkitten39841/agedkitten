@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel Verse</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="home">
+
+<div class="home-wrap">
+    <h1 class="home-title">Pixel Verse</h1>
+    <p class="home-sub" id="subtitle">به دنیای پیکسل خوش آمدید</p>
+    <div class="home-actions" id="actions"></div>
+</div>
+
+<script src="config.js"></script>
+<script src="auth.js"></script>
+<script src="ui.js"></script>
+<script>
+(function () {
+    const session = getSession();
+    const subtitle = document.getElementById("subtitle");
+    const actions = document.getElementById("actions");
+
+    if (session) {
+        subtitle.textContent = "خوش آمدی، " + session.username + " 👋";
+        actions.innerHTML = `
+            <a href="chat.html" class="btn btn-primary">💬 ورود به چت</a>
+            <a href="products.html" class="btn btn-ghost">🛍️ محصولات</a>
+            <a href="profile.html" class="btn btn-ghost">👤 پروفایل</a>
+        `;
+    } else {
+        actions.innerHTML = `
+            <a href="login.html" class="btn btn-primary">🚀 شروع کن</a>
+            <a href="products.html" class="btn btn-ghost">🛍️ محصولات</a>
+        `;
+    }
+})();
+</script>
+</body>
+</html>

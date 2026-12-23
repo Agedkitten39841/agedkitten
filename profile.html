@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>پروفایل | Pixel Verse</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="profile">
+
+<div class="page-wrap">
+    <h1 class="page-title">پروفایل</h1>
+
+    <div class="card profile-card">
+        <div class="avatar-lg" id="avatar">?</div>
+        <h2 class="profile-name" id="name">—</h2>
+        <p class="profile-meta" id="meta">—</p>
+
+        <div class="stats-grid">
+            <div class="stat">
+                <div class="stat-value" id="msgCount">—</div>
+                <div class="stat-label">پیام ارسالی</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value" id="joinedDays">—</div>
+                <div class="stat-label">روز عضویت</div>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:10px">
+            <a href="chat.html" class="btn btn-primary btn-block">💬 رفتن به چت</a>
+            <button class="btn btn-danger btn-block" id="logoutBtn">🚪 خروج از حساب</button>
+        </div>
+    </div>
+</div>
+
+<script src="config.js"></script>
+<script src="auth.js"></script>
+<script src="ui.js"></script>
+<script>
+(function () {
+    const session = requireAuth();
+    if (!session) return;
+
+    const avatarEl = document.getElementById("avatar");
+    const nameEl = document.getElementById("name");
+    const metaEl = document.getElementById("meta");
+    const msgCountEl = document.getElementById("msgCount");
+    const joinedDaysEl = document.getElementById("joinedDays");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    avatarEl.textContent = session.username.slice(0, 2).toUpperCase();
+    nameEl.textContent = session.username;
+
+    const loggedInAt = session.loggedInAt || Date.now();
+    metaEl.textContent = "کاربر Pixel Verse";
+
+    // تعداد پیام‌ها
+    (async () => {
+        try {
+            const res = await fetch(
+                APP_CONFIG.supabaseUrl +
+                "/rest/v1/messages?select=id&sender=eq." +
+                encodeURIComponent(session.username) +
+                "&limit=1",
+                { headers: { ...SUPABASE_HEADERS, "Prefer": "count=exact" } }
+            );
+            const range = res.headers.get("Content-Range");
+            const total = range && range.includes("/") ? parseInt(range.split("/")[1]) : 0;
+            msgCountEl.textContent = isNaN(total) ? "—" : total;
+        } catch {
+            msgCountEl.textContent = "—";
+        }
+    })();
+
+    // روزهای عضویت (از زمان لاگین فعلی)
+    joinedDaysEl.textContent = Math.max(1, Math.ceil((Date.now() - loggedInAt) / 86400000));
+
+    logoutBtn.addEventListener("click", () => {
+        if (confirm("از حساب خارج می‌شوی؟")) logout();
+    });
+})();
+</script>
+</body>
+</html>

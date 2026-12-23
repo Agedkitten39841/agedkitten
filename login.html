@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ورود / ثبت‌نام | Pixel Verse</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-page="login">
+
+<div class="login-wrap">
+    <div class="login-card">
+        <h1 class="login-title">Pixel Verse</h1>
+        <p class="login-sub">به حساب خود وارد شوید یا ثبت‌نام کنید</p>
+
+        <div class="tabs">
+            <button class="tab active" id="tabLogin" type="button">ورود</button>
+            <button class="tab" id="tabRegister" type="button">ثبت‌نام</button>
+        </div>
+
+        <form id="authForm" autocomplete="off">
+            <div class="field">
+                <label for="username">نام کاربری</label>
+                <input id="username" class="input" type="text"
+                       placeholder="مثلاً ali_92" maxlength="30" required>
+            </div>
+
+            <div class="field">
+                <label for="password">رمز عبور</label>
+                <input id="password" class="input" type="password"
+                       placeholder="حداقل ۶ کاراکتر" minlength="6" maxlength="100" required>
+            </div>
+
+            <div class="field" id="confirmField" style="display:none">
+                <label for="confirmPassword">تکرار رمز عبور</label>
+                <input id="confirmPassword" class="input" type="password"
+                       placeholder="رمز عبور را دوباره وارد کنید" maxlength="100">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="submitBtn">
+                ورود
+            </button>
+        </form>
+
+        <div id="message" class="message-box"></div>
+
+        <div style="text-align:center; margin-top:20px">
+            <a href="index.html" class="btn btn-ghost btn-block">بازگشت به خانه</a>
+        </div>
+    </div>
+</div>
+
+<script src="config.js"></script>
+<script src="auth.js"></script>
+<script src="ui.js"></script>
+<script>
+(function () {
+    redirectIfLoggedIn();
+
+    const tabLogin = document.getElementById("tabLogin");
+    const tabRegister = document.getElementById("tabRegister");
+    const confirmField = document.getElementById("confirmField");
+    const submitBtn = document.getElementById("submitBtn");
+    const message = document.getElementById("message");
+    const form = document.getElementById("authForm");
+    const usernameEl = document.getElementById("username");
+    const passwordEl = document.getElementById("password");
+    const confirmEl = document.getElementById("confirmPassword");
+
+    let mode = "login";
+
+    function setMode(newMode) {
+        mode = newMode;
+        const isLogin = mode === "login";
+        tabLogin.classList.toggle("active", isLogin);
+        tabRegister.classList.toggle("active", !isLogin);
+        confirmField.style.display = isLogin ? "none" : "block";
+        submitBtn.textContent = isLogin ? "ورود" : "ثبت‌نام";
+        hideMessage();
+    }
+
+    function showMessage(text, type) {
+        message.textContent = text;
+        message.className = "message-box show " + type;
+    }
+    function hideMessage() {
+        message.className = "message-box";
+    }
+
+    tabLogin.addEventListener("click", () => setMode("login"));
+    tabRegister.addEventListener("click", () => setMode("register"));
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        hideMessage();
+
+        const username = usernameEl.value.trim();
+        const password = passwordEl.value;
+
+        if (!username || !password) {
+            return showMessage("نام کاربری و رمز عبور را وارد کنید.", "error");
+        }
+        if (username.length < 3) {
+            return showMessage("نام کاربری باید حداقل ۳ کاراکتر باشد.", "error");
+        }
+        if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+            return showMessage("نام کاربری فقط می‌تواند شامل حروف انگلیسی، اعداد و _ باشد.", "error");
+        }
+        if (password.length < 6) {
+            return showMessage("رمز عبور باید حداقل ۶ کاراکتر باشد.", "error");
+        }
+
+        if (mode === "register" && password !== confirmEl.value) {
+            return showMessage("رمز عبور و تکرار آن یکسان نیستند.", "error");
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "لطفاً صبر کنید...";
+
+        try {
+            const user = (mode === "login")
+                ? await apiLogin(username, password)
+                : await apiRegister(username, password);
+
+            saveSession(user);
+            showMessage(
+                mode === "login" ? "ورود موفق! در حال انتقال..." : "ثبت‌نام موفق! در حال انتقال...",
+                "success"
+            );
+            setTimeout(() => { window.location.href = "chat.html"; }, 800);
+        } catch (err) {
+            showMessage(err.message || "خطای ناشناخته", "error");
+            submitBtn.disabled = false;
+            submitBtn.textContent = mode === "login" ? "ورود" : "ثبت‌نام";
+        }
+    });
+})();
+</script>
+</body>
+</html>
